@@ -1,0 +1,20 @@
+build
+mx.scratch
+!.settings
+
+# CubeMX also copies optional CMSIS packages unused by this target.
+/Drivers/CMSIS/Core/
+/Drivers/CMSIS/Core_A/
+/Drivers/CMSIS/DSP/
+/Drivers/CMSIS/Lib/
+/Drivers/CMSIS/NN/
+/Drivers/CMSIS/RTOS/
+/Drivers/CMSIS/RTOS2/
+/Drivers/CMSIS/docs/
+/Drivers/CMSIS/Device/ST/STM32F1xx/Source/Templates/
+__pycache__/
+*.pyc
+CMakeUserPresets.json
+.cache/
+.DS_Store
+Thumbs.db
