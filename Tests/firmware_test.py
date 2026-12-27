@@ -33,12 +33,7 @@ class Board:
 
     def read(self, cpu, access, addr, size, val, user):
         reg = self.get(addr)
-        if addr == rcc and self.hse_missing:
-            # Time advances during HAL's HSE ready poll. Only HSI is ready.
-            self.put(addr, reg | ((reg & 1) << 1))
-            if reg & (1<<16):
-                self.put(tick,self.get(tick)+1)
-        elif addr == rcc:  # oscillator and PLL ready
+        if addr == rcc:  # oscillator and PLL ready
             self.put(addr, reg | ((reg & 0x1010001) << 1))
         elif addr == rcc+4:
             self.put(addr, (reg & ~12) | ((reg & 3) << 2))
@@ -59,8 +54,7 @@ class Board:
         if addr == bdtr and val & 0x8000:
             self.enables.append(self.get(tick))
 
-    def __init__(self, flags=0, marker=0, hse_missing=False):
-        self.hse_missing = hse_missing
+    def __init__(self, flags=0, marker=0):
         self.wire, self.feeds, self.enables = [], [], []
         m = self.cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         for addr, length in [(flash,65536),(0x20000000,20480),(0x40000000,0x30000),
@@ -83,27 +77,17 @@ class Board:
             m.hook_add(UC_HOOK_MEM_WRITE,self.write,begin=addr,end=addr)
         m.hook_add(UC_HOOK_MEM_WRITE,self.write,begin=0x42000000,end=0x425fffff)
         m.reg_write(UC_ARM_REG_SP,self.get(flash))
-        if hse_missing:
-            self.put(0x40005814,0x87)
-            self.put(b+8,65535)
-            m.emu_start(self.get(flash+4),loop,count=900000)
-            assert m.reg_read(UC_ARM_REG_PC)!=loop
-            assert self.get(symbols["SystemCoreClock"])==8000000
-            assert self.get(rcc+12)&(1<<11) and not self.enables
-            assert not self.feeds and self.get(can)==0x10002
-            assert self.wire[:3]==[0x78,0,0xae] and len(self.wire)>1024
-            assert self.wire[-3:]==[0x78,0,0xaf]
-            return
         m.emu_start(self.get(flash+4),loop,count=150000)
         assert m.reg_read(UC_ARM_REG_PC)==loop, hex(m.reg_read(UC_ARM_REG_PC))
-        assert self.get(symbols["SystemCoreClock"])==72000000
-        assert self.get(rcc) & (1<<19)  # CSS
+        assert self.get(symbols["SystemCoreClock"])==64000000
+        assert not (self.get(rcc) & (1<<16))  # HSE off
+        assert not (self.get(rcc) & (1<<19))  # CSS off
         assert self.get(pwr)&0xf0 == 0xf0
         assert self.get(0x40010400)&(1<<16) and self.get(0x40010408)&(1<<16)
         assert self.get(iwdg+4)==3 and self.get(iwdg+8)==311
-        assert self.get(tim1+0x2c)==3599 and self.get(bdtr)==0x2c48
-        assert self.get(tim2+0x28)==7199 and self.get(tim2+0x2c)==99
-        assert self.get(can+0x1c)==0x2d0003
+        assert self.get(tim1+0x2c)==3199 and self.get(bdtr)==0x2c40
+        assert self.get(tim2+0x28)==6399 and self.get(tim2+0x2c)==99
+        assert self.get(can+0x1c)==0x22b0003
         assert self.get(can+0x240)==0x101<<21 and self.get(can+0x244)==0xffe00006
         assert not self.enables
         self.put(0x40005814,0x87)  # ACKing OLED
@@ -137,7 +121,7 @@ class Board:
             assert (self.get(tim1+0x34),self.get(tim1+0x38))==(left,right)
             assert self.get(tim2)&1 and self.get(tim2+12)==0x100
             assert self.get(dma)==0x3511 and self.get(dma+4)==1
-            assert self.get(dma+8)==bdtr and self.get(self.get(dma+12))&0xffff==0x2c48
+            assert self.get(dma+8)==bdtr and self.get(self.get(dma+12))&0xffff==0x2c40
 
     def drive(self):
         # Accelerate only the inactive boot interval.
@@ -147,13 +131,13 @@ class Board:
         self.step(15,16)
         self.check(True)
         self.step(3)
-        self.check(True,32)  # First 9 permille step after precharge
+        self.check(True,29)  # First 9 permille step after precharge
         self.step(4)
-        self.check(True,32)
+        self.check(True,29)
         self.step(1)
-        self.check(True,65)
+        self.check(True,58)
         self.step(312)
-        self.check(True,1800)
+        self.check(True,1600)
 
 
 m = Board()
@@ -171,14 +155,14 @@ m.step(20,8)
 m.step(25)
 m.step(20,32)
 m.step(400)
-m.check(True,0,1800)
+m.check(True,0,1600)
 m.step(22,4)
 m.step(700)
 m.check(False)
 m.rx(0)
 m.rx(0x320001)
 m.step(350)
-m.check(True,1800)
+m.check(True,1600)
 m.step(150)
 m.check(False)
 print(preset,"boot, display, PWM, brake, switch, CAN handshake and loss passed")
@@ -199,7 +183,7 @@ m.check(False)
 assert m.get(dr1)==0
 m.step(25)
 m.step(20,16)
-m.check(True,32)
+m.check(True,29)
 print(preset,"asynchronous PVD shutdown, release and local acknowledgement passed")
 
 for mark in (0xa507,0xa508):
@@ -273,5 +257,4 @@ m.step(20,16)
 assert not m.enables and m.get(dr1)==0
 print(preset,"CSS NMI, reset request and locked reboot passed")
 
-Board(hse_missing=True)
-print(preset,"missing HSE at startup, HSI display and TIM1 held in reset passed")
+print(preset,"HSI-only clock, 20 kHz PWM, 10 ms guard and 500 kbit/s CAN timing passed")

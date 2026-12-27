@@ -5,8 +5,8 @@ namespace bridge::motor {
 namespace {
 constexpr uint32_t channels = TIM_CCER_CC1E | TIM_CCER_CC1NE |
                               TIM_CCER_CC2E | TIM_CCER_CC2NE;
-constexpr uint32_t period = 3600;
-constexpr uint16_t idleBdtr = TIM_BDTR_OSSI | TIM_BDTR_OSSR | TIM_BDTR_BKP | 72u;
+constexpr uint32_t period = 3200;
+constexpr uint16_t idleBdtr = TIM_BDTR_OSSI | TIM_BDTR_OSSR | TIM_BDTR_BKP | 64u;
 constexpr uint32_t dmaConfig = DMA_CCR_DIR | DMA_CCR_MSIZE_0 | DMA_CCR_PSIZE_0 | DMA_CCR_PL;
 constexpr uint32_t guardConfig = TIM_CR1_OPM | TIM_CR1_URS;
 constexpr uint32_t pwmModes = TIM_CCMR1_OC1PE | TIM_CCMR1_OC2PE |
@@ -21,7 +21,7 @@ bool configured()
         __HAL_RCC_DMA1_IS_CLK_ENABLED() &&
         TIM1->PSC == 0 && TIM1->ARR == period-1 && TIM1->RCR == 0 &&
         TIM1->CCMR1 == pwmModes && TIM1->CR2 == 0 && TIM1->SMCR == 0 &&
-        TIM1->DIER == 0 && TIM2->PSC == 7199 && TIM2->ARR == 99 &&
+        TIM1->DIER == 0 && TIM2->PSC == 6399 && TIM2->ARR == 99 &&
         TIM2->SMCR == 0 && TIM2->CR2 == 0;
 }
 
@@ -63,7 +63,7 @@ bool guardArmed()
 
 // TIM2_UP is routed to DMA1 channel 2 (RM0008, table 78). The transfer is
 // one halfword directly to BDTR, no CPU or interrupt handler required.
-// PSC=7199, ARR=99 at 72 MHz gives a 10 ms deadline.
+// PSC=6399, ARR=99 at 64 MHz gives a 10 ms deadline.
 bool armGuard()
 {
     TIM2->DIER = 0;
